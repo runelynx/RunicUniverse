@@ -174,6 +174,42 @@ public final class FxEngine {
 		return Math.max(20, longest);
 	}
 
+	/**
+	 * One puff of a trail (Phase 3): a few particles at the player's feet (walking) or behind them (gliding), using the
+	 * effect's first step's particle, colours and size. Command and coded effects can't be trails. Respects hide-others
+	 * and the server-wide particle cap. Returns false if this effect can't be used as a trail.
+	 */
+	static boolean trailPuff(FxDef d, Player p, boolean glide) {
+		if (d.type != FxDef.Type.RECIPE || d.steps.isEmpty()) return false;
+		FxStep s = d.steps.get(0);
+		Particle particle = particle(s.particle);
+		if (particle == null) return false;
+		Location at = p.getLocation();
+		World w = at.getWorld();
+		int n = glide ? 4 : 2;
+		if (w == null || !spend(w, n)) return true;
+		ThreadLocalRandom rnd = ThreadLocalRandom.current();
+		org.bukkit.util.Vector back = glide ? p.getVelocity().clone().normalize().multiply(-0.8) : new org.bukkit.util.Vector();
+		double bx = at.getX() + (Double.isFinite(back.getX()) ? back.getX() : 0), by = at.getY() + (glide ? 0.4 : 0.1) + (Double.isFinite(back.getY()) ? back.getY() : 0),
+				bz = at.getZ() + (Double.isFinite(back.getZ()) ? back.getZ() : 0);
+		List<Player> viewers = FxPrefs.viewers(at, p);
+		List<String> cols = s.colors.isEmpty() ? Collections.singletonList("#FFFFFF") : s.colors;
+		for (int i = 0; i < n; i++) {
+			String hex = cols.get(rnd.nextInt(cols.size()));
+			double x = bx + (rnd.nextDouble() - 0.5) * 0.5, y = by + rnd.nextDouble() * 0.2, z = bz + (rnd.nextDouble() - 0.5) * 0.5;
+			Object data = isDust(particle) ? new Particle.DustOptions(color(hex), (float) Math.max(0.1, Math.min(4, s.size)))
+					: isFallingDust(particle) ? fallingDustData(hex) : null;
+			boolean note = particle.name().equals("NOTE");
+			for (Player v : viewers == null ? w.getPlayers() : viewers) {
+				if (v.getLocation().distanceSquared(at) > 64 * 64) continue;
+				if (note) v.spawnParticle(particle, x, y, z, 0, noteValue(hex), 0.0, 0.0, 1.0);
+				else if (data != null) v.spawnParticle(particle, x, y, z, 1, 0, 0, 0, 0, data);
+				else v.spawnParticle(particle, x, y, z, 1, 0, 0, 0, 0);
+			}
+		}
+		return true;
+	}
+
 	/** Play on a player (follows them when a step says so). */
 	public static boolean play(FxDef d, Player target) {
 		return play(d, target, target.getLocation());
@@ -386,6 +422,55 @@ public final class FxEngine {
 						}
 						break;
 					}
+					case "spiral": {
+						// three arms climbing from Bottom to Top, narrowing as they rise
+						if (t >= duration) { cancel(); break; }
+						double frac = (double) t / duration;
+						double y = s.bottom + (s.top - s.bottom) * frac;
+						double r = s.radius * (1 - 0.65 * frac);
+						double ang = frac * Math.PI * 2 * Math.max(1, count / 10.0);
+						if (spend(w, 3)) {
+							for (int k = 0; k < 3; k++) {
+								double a = ang + Math.PI * 2 * k / 3;
+								spawn(w, bx + Math.cos(a) * r, by + y, bz + Math.sin(a) * r, data());
+							}
+						}
+						break;
+					}
+					case "wings": {
+						// two wings behind the player (turns with them), redrawn every Interval
+						if (t >= duration) { cancel(); break; }
+						if (t % interval != 0) break;
+						int per = Math.max(4, count / 4); // points per edge; 4 edges
+						if (!spend(w, per * 4)) break;
+						double yaw = Math.toRadians(b.getYaw());
+						double rx = -Math.cos(yaw), rz = -Math.sin(yaw);      // player's right
+						double bkx = Math.sin(yaw), bkz = -Math.cos(yaw);     // behind the player
+						for (int side = -1; side <= 1; side += 2) {
+							for (int i = 0; i <= per; i++) {
+								double u = (double) i / per;
+								double out = side * (0.15 + u * 1.3 * s.radius);
+								double back = 0.3 + u * 0.25;
+								double top = s.height + 0.15 + Math.sin(Math.PI * u) * 0.75 * s.radius - u * 0.1;
+								double bottom = s.height - 0.25 + Math.sin(Math.PI * u) * 0.25 * s.radius - u * 0.35;
+								spawn(w, bx + rx * out + bkx * back, by + top, bz + rz * out + bkz * back, data());
+								spawn(w, bx + rx * out + bkx * back, by + bottom, bz + rz * out + bkz * back, data());
+							}
+						}
+						break;
+					}
+					case "groundring": {
+						// a ring on the ground that grows from nothing to Radius over the Duration
+						if (t >= duration) { cancel(); break; }
+						if (t % interval != 0) break;
+						if (!spend(w, count)) break;
+						double r = s.radius * (t + 1) / duration;
+						for (int i = 0; i < count; i++) {
+							double a = Math.PI * 2 * i / count;
+							spawn(w, bx + Math.cos(a) * r, by + 0.1, bz + Math.sin(a) * r, data());
+						}
+						break;
+					}
 					default: {
 						if (t >= duration) { cancel(); break; }
 						if (t % interval != 0) break;
@@ -393,6 +478,12 @@ public final class FxEngine {
 						for (int i = 0; i < count; i++) {
 							double x, y, z;
 							switch (s.shape) {
+								case "halo": {
+									// a small ring above the head (Height ~2.2, Radius ~0.45)
+									double a = Math.PI * 2 * i / count;
+									x = Math.cos(a) * s.radius; z = Math.sin(a) * s.radius; y = s.height;
+									break;
+								}
 								case "ring": {
 									double a = Math.PI * 2 * i / count;
 									x = Math.cos(a) * s.radius; z = Math.sin(a) * s.radius; y = s.height;

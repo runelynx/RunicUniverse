@@ -137,12 +137,23 @@ final class FxStaffRewards {
 
 	static void addRule(Player p) {
 		Gui g = new Gui(3, "&8New rule: what earns it?");
-		g.set(11, Gui.item("GOLDEN_HELMET", "&fReach a rank", "&7" + String.join(", ", FxRewards.LADDER.subList(1, FxRewards.LADDER.size()))),
+		g.set(10, Gui.item("GOLDEN_HELMET", "&fReach a rank", "&7" + String.join(", ", FxRewards.LADDER.subList(1, FxRewards.LADDER.size()))),
 				(pl, t) -> FxPrompt.ask(pl, "Which rank? (e.g. Master; reaching a higher one counts too)", rank -> pickRuleFx(pl, "RANK", rank.trim().toLowerCase(Locale.ROOT))));
-		g.set(13, Gui.item("COMPASS", "&fExplorer's League finds"),
+		g.set(11, Gui.item("COMPASS", "&fExplorer's League finds"),
 				(pl, t) -> whole(pl, "How many EL locations found?", 1, 10000, n -> pickRuleFx(pl, "EL_FINDS", String.valueOf(n))));
-		g.set(15, Gui.item("LEAD", "&fMazes & parkours finished"),
+		g.set(12, Gui.item("LEAD", "&fMazes & parkours finished"),
 				(pl, t) -> whole(pl, "How many different mazes / parkours finished?", 1, 1000, n -> pickRuleFx(pl, "MAZES", String.valueOf(n))));
+		g.set(14, Gui.item("OAK_BOAT", "&fReach a Skyblock rank", "&7" + String.join(", ", FxRewards.SKY_LADDER)),
+				(pl, t) -> FxPrompt.ask(pl, "Which Skyblock rank? (e.g. Navigator; higher ones count too)", rank -> {
+					String r = rank.trim().toLowerCase(Locale.ROOT).replace(" ", "");
+					if (!FxRewards.SKY_LADDER.contains(r)) {
+						Ui.error(pl, "Skyblock ranks: " + String.join(", ", FxRewards.SKY_LADDER));
+						return;
+					}
+					pickRuleFx(pl, "SKY_RANK", r);
+				}));
+		g.set(15, Gui.item("GRASS_BLOCK", "&fSkyblock island level", "&7Owner or member of an island", "&7at least this level (BentoBox Level)"),
+				(pl, t) -> whole(pl, "Which island level?", 1, 1000000, n -> pickRuleFx(pl, "SKY_LEVEL", String.valueOf(n))));
 		g.set(18, Gui.item("ARROW", "&7« Rewards"), (pl, t) -> rewards(pl));
 		g.frameRow(0).frameRow(2);
 		g.openLater(p);

@@ -5,7 +5,7 @@ import java.util.*;
 /** One animation step of a RECIPE effect. Every field is editable in the RunicFX editor. */
 public final class FxStep {
 
-	public static final List<String> SHAPES = Arrays.asList("rain", "burst", "ring", "helix", "column", "sphere", "firework");
+	public static final List<String> SHAPES = Arrays.asList("rain", "burst", "ring", "helix", "column", "sphere", "firework", "spiral", "wings", "halo", "groundring");
 	public static final List<String> FIREWORK_TYPES = Arrays.asList("BALL", "BALL_LARGE", "STAR", "BURST", "CREEPER");
 
 	public String fireworkType = "BALL"; // firework: explosion shape

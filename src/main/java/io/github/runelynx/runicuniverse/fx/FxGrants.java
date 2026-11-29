@@ -47,6 +47,7 @@ public final class FxGrants {
 				"CREATE TABLE IF NOT EXISTS rp_RunicFXRules (Id INT AUTO_INCREMENT PRIMARY KEY, Route VARCHAR(20) NOT NULL, Value VARCHAR(40) NOT NULL,"
 						+ " FxKey VARCHAR(40) NOT NULL, CreatedBy VARCHAR(45), CreatedAt BIGINT)",
 				"CREATE TABLE IF NOT EXISTS rp_RunicFXSettings (K VARCHAR(40) NOT NULL PRIMARY KEY, V VARCHAR(255))",
+				"CREATE TABLE IF NOT EXISTS rp_RunicFXStats (UUID VARCHAR(36) NOT NULL PRIMARY KEY, SkyLevel INT NOT NULL DEFAULT 0, UpdatedAt BIGINT)",
 				"CREATE TABLE IF NOT EXISTS rp_RunicFXWelcome (UUID VARCHAR(36) NOT NULL PRIMARY KEY, Name VARCHAR(16),"
 						+ " Seconds INT NOT NULL DEFAULT 0, Earned TINYINT NOT NULL DEFAULT 0, Granted TINYINT NOT NULL DEFAULT 0)" };
 		try (Connection c = FxStore.db().openConnection(); Statement st = c.createStatement()) {
@@ -58,7 +59,13 @@ public final class FxGrants {
 
 	// ------------------------------------------------------------------ access
 
+	/** Can use it right now: has it, and it's in season. */
 	public static boolean owns(Player p, FxDef d) {
+		return has(p, d) && FxSeason.inSeason(d);
+	}
+
+	/** Has it (staff, permission or grant), whether or not it's in season. */
+	public static boolean has(Player p, FxDef d) {
 		if (d == null || !d.enabled) return false;
 		if (p.hasPermission(RunicFX.TRIGGER_PERM) || p.hasPermission("runicfx.fx." + d.key) || p.hasPermission("runicfx.fx.*")) return true;
 		Grant g = of(p.getUniqueId()).get(d.key);

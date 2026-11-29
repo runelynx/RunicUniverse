@@ -63,13 +63,22 @@ final class FxMenu {
 	// ------------------------------------------------------------------ main / library
 
 	static void main(Player p) {
+		main(p, LAST_PAGE.getOrDefault(p.getUniqueId(), 0));
+	}
+
+	/** Library page each staff member was last on, so Back returns to the same page. */
+	static final Map<UUID, Integer> LAST_PAGE = new HashMap<>();
+
+	static void main(Player p, int page) {
 		boolean build = RunicFX.canBuild(p);
-		Gui g = new Gui(6, "&8RunicFX");
-		int slot = 0;
-		for (FxDef d : FxStore.library()) {
-			if (slot >= 45) break;
-			if (!d.enabled && !build) continue;
-			g.set(slot++, icon(d, "&eLeft-click: play on yourself", "&eRight-click: more options"), (pl, t) -> {
+		List<FxDef> list = new ArrayList<>();
+		for (FxDef d : FxStore.library()) if (d.enabled || build) list.add(d);
+		int per = 36, pages = Math.max(1, (list.size() + per - 1) / per), pg = Math.max(0, Math.min(page, pages - 1));
+		LAST_PAGE.put(p.getUniqueId(), pg);
+		Gui g = new Gui(6, "&8RunicFX" + (pages > 1 ? " (" + (pg + 1) + "/" + pages + ")" : ""));
+		for (int i = 0; i < per && pg * per + i < list.size(); i++) {
+			FxDef d = list.get(pg * per + i);
+			g.set(i, icon(d, FxSeason.note(d), "&eLeft-click: play on yourself", "&eRight-click: more options"), (pl, t) -> {
 				if (t.isRightClick()) options(pl, d);
 				else {
 					pl.closeInventory();
@@ -77,6 +86,9 @@ final class FxMenu {
 				}
 			});
 		}
+		if (pg > 0) g.set(36, Gui.item("ARROW", "&7« Previous page"), (pl, t) -> main(pl, pg - 1));
+		if (pg < pages - 1) g.set(44, Gui.item("ARROW", "&7Next page »"), (pl, t) -> main(pl, pg + 1));
+		g.set(40, Gui.item("SPYGLASS", "&f&lOverview", "&7Who has what, the most-used events,", "&7zones, rules and the particle cap"), (pl, t) -> FxOverview.open(pl));
 		g.set(45, Gui.item("ARROW", "&7« Staff menu"), (pl, t) -> StaffMenu.main(pl));
 		g.set(48, Gui.item("CLOCK", "&f&lMy event FX", "&7Give your teleports, logins,", "&7leaving and world changes an effect"), (pl, t) -> events(pl));
 		g.set(49, Gui.item("BOOK", "&fHow RunicFX works", "&7Left-click an effect to try it.", "&7Right-click for: play on someone,",
@@ -166,6 +178,31 @@ final class FxMenu {
 					});
 				}
 			});
+			g.set(14, Gui.item("PUMPKIN", "&fSeason: " + (FxSeason.seasonal(d) ? "&6" + FxSeason.range(d) : "&7all year"),
+					FxSeason.seasonal(d) ? (FxSeason.inSeason(d) ? "&aIn season now" : "&cOut of season now: doesn't play") : "&7Works every day",
+					"&8Outside its season it doesn't play, and", "&8players see when it comes back.", "&eClick to set  &8·  &eRight-click: all year"), (pl, t) -> {
+				if (t.isRightClick()) {
+					d.seasonFrom = "";
+					d.seasonTo = "";
+					save(pl, d, "season cleared");
+					options(pl, d);
+					return;
+				}
+				FxPrompt.ask(pl, "Season for " + d.display + " as MM-DD to MM-DD (e.g. 10-01 to 11-05, or 12-20 to 01-06)", txt -> {
+					String[] parts = txt.toLowerCase(Locale.ROOT).split("\\s*(to|-{2}|,| )\\s*");
+					java.util.List<String> dates = new ArrayList<>();
+					for (String part : parts) if (!part.isEmpty()) dates.add(part);
+					String from = dates.size() == 2 ? FxSeason.clean(dates.get(0)) : null, to = dates.size() == 2 ? FxSeason.clean(dates.get(1)) : null;
+					if (from == null || to == null) {
+						Ui.error(pl, "Use two dates like 10-01 to 11-05.");
+						return;
+					}
+					d.seasonFrom = from;
+					d.seasonTo = to;
+					save(pl, d, "season " + from + " to " + to);
+					options(pl, d);
+				});
+			});
 			g.set(25, Gui.item("EMERALD", "&a&lGive to a player", "&7Online or offline, forever or for some days"), (pl, t) -> FxStaffRewards.give(pl, d));
 			g.set(26, Gui.item("PLAYER_HEAD", "&fWho has it", "&7Players given this effect", "&8(rank permissions aren't listed)"), (pl, t) -> FxStaffRewards.owners(pl, d, 0));
 			g.set(22, Gui.item("TNT", "&cDelete", "&7Removes it, anyone's event use of it,", "&7and everyone who was given it"),
@@ -220,12 +257,20 @@ final class FxMenu {
 	}
 
 	static void pickFx(Player p, String title, Consumer<FxDef> chosen, Runnable back) {
+		pickFx(p, title, chosen, back, 0);
+	}
+
+	static void pickFx(Player p, String title, Consumer<FxDef> chosen, Runnable back, int page) {
+		List<FxDef> list = new ArrayList<>();
+		for (FxDef d : FxStore.library()) if (d.enabled) list.add(d);
+		int per = 45, pages = Math.max(1, (list.size() + per - 1) / per), pg = Math.max(0, Math.min(page, pages - 1));
 		Gui g = new Gui(6, title);
-		int slot = 0;
-		for (FxDef d : FxStore.library()) {
-			if (!d.enabled || slot >= 45) continue;
-			g.set(slot++, icon(d, "&eClick to choose"), (pl, t) -> chosen.accept(d));
+		for (int i = 0; i < per && pg * per + i < list.size(); i++) {
+			FxDef d = list.get(pg * per + i);
+			g.set(i, icon(d, "&eClick to choose"), (pl, t) -> chosen.accept(d));
 		}
+		if (pg > 0) g.set(48, Gui.item("ARROW", "&7« Previous page"), (pl, t) -> pickFx(pl, title, chosen, back, pg - 1));
+		if (pg < pages - 1) g.set(50, Gui.item("ARROW", "&7Next page »"), (pl, t) -> pickFx(pl, title, chosen, back, pg + 1));
 		g.set(45, Gui.item("ARROW", "&7« Back"), (pl, t) -> back.run());
 		g.frameRow(5);
 		g.openLater(p);
@@ -371,6 +416,10 @@ final class FxMenu {
 			case "column": return "END_ROD";
 			case "sphere": return "SNOWBALL";
 			case "firework": return "FIREWORK_ROCKET";
+			case "spiral": return "WEEPING_VINES";
+			case "wings": return "ELYTRA";
+			case "halo": return "GOLDEN_HELMET";
+			case "groundring": return "LILY_PAD";
 			default: return "FIRE_CHARGE";
 		}
 	}
@@ -382,6 +431,7 @@ final class FxMenu {
 		g.set(4, Gui.item(shapeIcon(s.shape), "&bStep " + (idx + 1) + ": " + s.shape, "&7" + shapeHelp(s.shape)), null);
 		g.set(9, Gui.item(shapeIcon(s.shape), "&fShape: &e" + s.shape, "&7" + String.join(", ", FxStep.SHAPES), "&eClick for the next shape"), (pl, t) -> {
 			s.shape = FxStep.SHAPES.get((FxStep.SHAPES.indexOf(s.shape) + 1) % FxStep.SHAPES.size());
+			preset(s);
 			save(pl, d, "shape");
 			step(pl, d, idx);
 		});
@@ -450,9 +500,38 @@ final class FxMenu {
 			pl.closeInventory();
 			preview(pl, d, () -> step(pl, d, idx));
 		});
+		g.set(42, Gui.item("PAPER", "&fCopy this step to another effect", "&7Adds a copy of this step to the end", "&7of an effect you pick"), (pl, t) -> {
+			Gui pick = new Gui(6, "&8Copy step " + (idx + 1) + " to...");
+			int slot = 0;
+			for (FxDef other : FxStore.library()) {
+				if (other == d || other.type != FxDef.Type.RECIPE || slot >= 45) continue;
+				pick.set(slot++, icon(other, "&eClick to add the step here"), (pl2, t2) -> {
+					other.steps.add(FxStep.parse(s.serialize()));
+					if (FxStore.save(other, pl2.getName())) {
+						Audit.log(pl2, "fx edit", other.key + " step copied from " + d.key);
+						Ui.ok(pl2, "Copied the step to " + other.display + " (now step " + other.steps.size() + ").");
+					}
+					step(pl2, d, idx);
+				});
+			}
+			pick.set(45, Gui.item("ARROW", "&7« Back"), (pl2, t2) -> step(pl2, d, idx));
+			pick.frameRow(5);
+			pick.openLater(pl);
+		});
 		g.set(45, Gui.item("ARROW", "&7« " + d.display), (pl, t) -> edit(pl, d));
 		g.frameRow(5);
 		g.openLater(p);
+	}
+
+	/** Starting values that suit a shape, applied when staff switch a step to it. */
+	static void preset(FxStep s) {
+		switch (s.shape) {
+			case "halo": s.height = 2.2; s.radius = 0.45; s.count = 16; s.interval = 4; s.duration = 100; s.follow = true; break;
+			case "wings": s.height = 1.3; s.radius = 1.0; s.count = 40; s.interval = 4; s.duration = 100; s.follow = true; break;
+			case "groundring": s.radius = 3.0; s.count = 40; s.interval = 2; s.duration = 30; break;
+			case "spiral": s.bottom = 0.1; s.top = 2.6; s.radius = 1.0; s.count = 30; s.duration = 50; break;
+			default: break;
+		}
 	}
 
 	static String shapeHelp(String shape) {
@@ -463,6 +542,10 @@ final class FxMenu {
 			case "column": return "A vertical line from Bottom to Top";
 			case "sphere": return "A hollow ball at Height";
 			case "firework": return "Real coloured firework bursts at Height (Count = how many per pulse, up to 8; harmless)";
+			case "spiral": return "Three arms climbing from Bottom to Top, narrowing as they rise (Count = how many turns x10)";
+			case "wings": return "Two wings behind the player, turning with them (Height = shoulders, Radius = wingspan, Count = detail)";
+			case "halo": return "A small ring above the head (Height ~2.2, Radius ~0.45)";
+			case "groundring": return "A ring on the ground growing from nothing to Radius over the Duration";
 			default: return "A burst of particles inside a ball at Height";
 		}
 	}

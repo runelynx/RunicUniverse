@@ -39,6 +39,9 @@ public final class FxEvents implements Listener {
 		EVENTS.put("LEVEL_UP", "XP level-up");
 		EVENTS.put("ADVANCEMENT", "Advancement");
 		EVENTS.put("FISH_CATCH", "Fishing catch");
+		EVENTS.put("TRAIL_WALK", "Walking trail");
+		EVENTS.put("TRAIL_GLIDE", "Elytra trail");
+		EVENTS.put("EMOTE", "Sneak-jump emote");
 		EVENTS.put("RANK_UP", "Rank-up");
 		EVENTS.put("FAITH_LEVEL", "Faith level-up");
 		EVENTS.put("FAITH_CAST", "Faith power cast");

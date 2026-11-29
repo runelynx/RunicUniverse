@@ -86,6 +86,8 @@ public final class RunicFX {
 		Bukkit.getScheduler().runTaskAsynchronously(plugin, FxStore::reload); // creates Confetti Rain on first run
 		FxEvents.hookVotifier(plugin);
 		FxRewards.startTicker();
+		FxTrails.start();
+		FxSkyLevels.start();
 		// every minute: re-read online players' settings, event choices and given effects (staff changes from other servers)
 		Bukkit.getScheduler().runTaskTimer(plugin, () -> {
 			List<UUID> ids = new ArrayList<>();

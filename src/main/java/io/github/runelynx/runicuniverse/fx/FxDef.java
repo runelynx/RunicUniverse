@@ -24,6 +24,7 @@ public final class FxDef {
 	public boolean enabled = true;
 	public boolean shown = false;      // Phase 2: players without it see it (locked) in /runicfx
 	public String unlock = "";         // Phase 2: how players earn it, shown on the locked icon
+	public String seasonFrom = "", seasonTo = ""; // Phase 3: yearly season "MM-DD" (both empty = all year)
 	public String createdBy, updatedBy;
 	public long updatedAt;
 
@@ -73,6 +74,8 @@ public final class FxDef {
 		d.type = type;
 		d.enabled = enabled;
 		d.unlock = unlock;
+		d.seasonFrom = seasonFrom;
+		d.seasonTo = seasonTo;
 		d.parse(definition());
 		return d;
 	}

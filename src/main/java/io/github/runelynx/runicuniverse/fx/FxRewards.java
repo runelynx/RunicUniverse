@@ -16,6 +16,8 @@ import java.util.*;
  *   RANK      reached this rank on the main ladder (Seeker ... Master), or holds this exact rank otherwise
  *   EL_FINDS  found at least this many Explorer's League locations
  *   MAZES     finished at least this many different mazes / parkours / puzzles
+ *   SKY_RANK  reached this Skyblock rank (Swabbie ... Captain)
+ *   SKY_LEVEL has an island (owner or member) of at least this BentoBox level; the Skyblock server records levels
  * Crates, votes, Tebex and the raffle can give effects with the console command /rs fx grant <player> <fx> [days].
  *
  * Welcome-back reward (rp_RunicFXSettings + rp_RunicFXWelcome): once staff start it, anyone online for at least
@@ -31,11 +33,17 @@ public final class FxRewards {
 		ROUTES.put("RANK", "Reach a rank");
 		ROUTES.put("EL_FINDS", "Explorer's League finds");
 		ROUTES.put("MAZES", "Mazes & parkours finished");
+		ROUTES.put("SKY_RANK", "Reach a Skyblock rank");
+		ROUTES.put("SKY_LEVEL", "Skyblock island level");
 	}
 
 	/** The main rank ladder, lowest first (from RunicParadise's Ranks). */
 	public static final List<String> LADDER = Arrays.asList("ghost", "seeker", "runner", "singer", "brawler", "keeper", "guard",
 			"hunter", "slayer", "warder", "champion", "master");
+
+	/** The Skyblock rank ladder, lowest first (rp_PlayerInfo.SkyblockRank 1-10, from RunicSkyblock). */
+	public static final List<String> SKY_LADDER = Arrays.asList("swabbie", "scallywag", "striker", "powdermonkey", "navigator", "gunner",
+			"swashbuckler", "firstmate", "quartermaster", "captain");
 
 	public static final class Rule {
 		public int id;
@@ -95,6 +103,8 @@ public final class FxRewards {
 			case "RANK": return "Reach " + cap(r.value);
 			case "EL_FINDS": return "Find " + r.value + " Explorer's League locations";
 			case "MAZES": return "Finish " + r.value + " different mazes or parkours";
+			case "SKY_RANK": return "Reach " + cap(r.value) + " in Skyblock";
+			case "SKY_LEVEL": return "Reach island level " + r.value + " in Skyblock";
 			default: return r.route + " " + r.value;
 		}
 	}
@@ -108,7 +118,7 @@ public final class FxRewards {
 		List<Rule> rules = rules();
 		if (rules.isEmpty()) return;
 		String rank = "";
-		int el = 0, mazes = 0;
+		int el = 0, mazes = 0, skyRank = 0, skyLevel = 0;
 		try (Connection c = FxStore.db().openConnection()) {
 			try (PreparedStatement ps = c.prepareStatement("SELECT primary_group FROM luckpermssur_players WHERE uuid = ?")) {
 				ps.setString(1, id.toString());
@@ -128,6 +138,20 @@ public final class FxRewards {
 					if (rs.next()) mazes = rs.getInt(1);
 				}
 			}
+			try (PreparedStatement ps = c.prepareStatement("SELECT SkyblockRank FROM rp_PlayerInfo WHERE UUID = ?")) {
+				ps.setString(1, id.toString());
+				try (ResultSet rs = ps.executeQuery()) {
+					if (rs.next()) skyRank = rs.getInt(1);
+				}
+			}
+			try (PreparedStatement ps = c.prepareStatement("SELECT SkyLevel FROM rp_RunicFXStats WHERE UUID = ?")) {
+				ps.setString(1, id.toString());
+				try (ResultSet rs = ps.executeQuery()) {
+					if (rs.next()) skyLevel = rs.getInt(1);
+				}
+			} catch (SQLException ignored) {
+				// table appears once the Skyblock server has counted island levels
+			}
 		} catch (SQLException | RuntimeException e) {
 			FxStore.warn("reward check failed: " + e.getMessage());
 			return;
@@ -135,11 +159,11 @@ public final class FxRewards {
 		for (Rule r : rules) {
 			FxDef d = FxStore.get(r.fxKey);
 			if (d == null) continue;
-			if (qualifies(r, rank, el, mazes)) FxGrants.grant(id, name, d.key, describe(r), "reward", 0);
+			if (qualifies(r, rank, el, mazes, skyRank, skyLevel)) FxGrants.grant(id, name, d.key, describe(r), "reward", 0);
 		}
 	}
 
-	static boolean qualifies(Rule r, String rank, int el, int mazes) {
+	static boolean qualifies(Rule r, String rank, int el, int mazes, int skyRank, int skyLevel) {
 		try {
 			switch (r.route) {
 				case "RANK": {
@@ -149,6 +173,11 @@ public final class FxRewards {
 				}
 				case "EL_FINDS": return el >= Integer.parseInt(r.value);
 				case "MAZES": return mazes >= Integer.parseInt(r.value);
+				case "SKY_RANK": {
+					int want = SKY_LADDER.indexOf(r.value.toLowerCase(Locale.ROOT)) + 1;
+					return want > 0 && skyRank >= want;
+				}
+				case "SKY_LEVEL": return skyLevel >= Integer.parseInt(r.value);
 				default: return false;
 			}
 		} catch (NumberFormatException e) {
@@ -231,6 +260,10 @@ public final class FxRewards {
 
 	/** Every minute: add a minute for everyone online while the reward runs, and hand out what's been earned. */
 	static void startTicker() {
+		// every 10 minutes: re-check reward rules for everyone online (Skyblock ranks and island levels change over time)
+		Bukkit.getScheduler().runTaskTimer(RunicUniverse.getInstance(), () -> {
+			for (Player p : Bukkit.getOnlinePlayers()) checkLater(p, 1);
+		}, 20L * 600, 20L * 600);
 		Bukkit.getScheduler().runTaskTimer(RunicUniverse.getInstance(), () -> {
 			Map<UUID, String> online = new HashMap<>();
 			for (Player p : Bukkit.getOnlinePlayers()) online.put(p.getUniqueId(), p.getName());

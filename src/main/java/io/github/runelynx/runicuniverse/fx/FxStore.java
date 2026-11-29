@@ -70,6 +70,8 @@ public final class FxStore {
 				d.enabled = rs.getInt("Enabled") == 1;
 				d.shown = rs.getInt("Shown") == 1;
 				d.unlock = rs.getString("UnlockText") == null ? "" : rs.getString("UnlockText");
+				d.seasonFrom = rs.getString("SeasonFrom") == null ? "" : rs.getString("SeasonFrom");
+				d.seasonTo = rs.getString("SeasonTo") == null ? "" : rs.getString("SeasonTo");
 				d.createdBy = rs.getString("CreatedBy");
 				d.updatedBy = rs.getString("UpdatedBy");
 				d.updatedAt = rs.getLong("UpdatedAt");
@@ -95,9 +97,9 @@ public final class FxStore {
 		d.updatedAt = System.currentTimeMillis();
 		if (d.createdBy == null) d.createdBy = by;
 		try (Connection c = db().openConnection();
-			 PreparedStatement ps = c.prepareStatement("INSERT INTO rp_RunicFX (FxKey, DisplayName, Icon, Category, FxType, Definition, Enabled, CreatedBy, UpdatedBy, UpdatedAt, Shown, UnlockText)"
-					 + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE DisplayName=VALUES(DisplayName), Icon=VALUES(Icon), Category=VALUES(Category),"
-					 + " Shown=VALUES(Shown), UnlockText=VALUES(UnlockText), FxType=VALUES(FxType), Definition=VALUES(Definition), Enabled=VALUES(Enabled), UpdatedBy=VALUES(UpdatedBy), UpdatedAt=VALUES(UpdatedAt)")) {
+			 PreparedStatement ps = c.prepareStatement("INSERT INTO rp_RunicFX (FxKey, DisplayName, Icon, Category, FxType, Definition, Enabled, CreatedBy, UpdatedBy, UpdatedAt, Shown, UnlockText, SeasonFrom, SeasonTo)"
+					 + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE DisplayName=VALUES(DisplayName), Icon=VALUES(Icon), Category=VALUES(Category),"
+					 + " Shown=VALUES(Shown), UnlockText=VALUES(UnlockText), SeasonFrom=VALUES(SeasonFrom), SeasonTo=VALUES(SeasonTo), FxType=VALUES(FxType), Definition=VALUES(Definition), Enabled=VALUES(Enabled), UpdatedBy=VALUES(UpdatedBy), UpdatedAt=VALUES(UpdatedAt)")) {
 			ps.setString(1, d.key);
 			ps.setString(2, d.display);
 			ps.setString(3, d.icon);
@@ -110,6 +112,8 @@ public final class FxStore {
 			ps.setLong(10, d.updatedAt);
 			ps.setInt(11, d.shown ? 1 : 0);
 			ps.setString(12, d.unlock == null ? "" : d.unlock);
+			ps.setString(13, d.seasonFrom == null ? "" : d.seasonFrom);
+			ps.setString(14, d.seasonTo == null ? "" : d.seasonTo);
 			ps.executeUpdate();
 		} catch (SQLException | RuntimeException e) {
 			warn("save failed: " + e.getMessage());

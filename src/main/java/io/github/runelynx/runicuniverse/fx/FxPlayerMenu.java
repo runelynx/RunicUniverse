@@ -45,8 +45,14 @@ public final class FxPlayerMenu implements CommandExecutor {
 	static void main(Player p, int page) {
 		List<FxDef> mine = FxGrants.owned(p);
 		List<FxDef> locked = new ArrayList<>();
-		for (FxDef d : FxStore.library()) if (d.enabled && d.shown && !mine.contains(d)) locked.add(d);
+		List<FxDef> resting = new ArrayList<>(); // theirs, but out of season right now
+		for (FxDef d : FxStore.library()) {
+			if (mine.contains(d)) continue;
+			if (FxGrants.has(p, d)) resting.add(d);
+			else if (d.enabled && d.shown) locked.add(d);
+		}
 		List<FxDef> all = new ArrayList<>(mine);
+		all.addAll(resting);
 		all.addAll(locked);
 		int pages = Math.max(1, (all.size() + SLOTS.length - 1) / SLOTS.length);
 		int pg = Math.max(0, Math.min(page, pages - 1));
@@ -64,6 +70,7 @@ public final class FxPlayerMenu implements CommandExecutor {
 				lore.add("&7" + d.category);
 				String how = FxGrants.how(p, d);
 				if (how != null) lore.add("&8" + how);
+				if (FxSeason.note(d) != null) lore.add(FxSeason.note(d));
 				List<String> used = usedFor(p, d);
 				if (!used.isEmpty()) lore.add("&aPlays on: &f" + String.join(", ", used));
 				lore.add("");
@@ -73,9 +80,12 @@ public final class FxPlayerMenu implements CommandExecutor {
 					if (t.isRightClick()) pickEvent(pl, d);
 					else preview(pl, d, () -> main(pl, pg));
 				});
+			} else if (resting.contains(d)) {
+				g.set(SLOTS[i], Gui.item("GRAY_DYE", "&7" + d.display, "&7" + d.category + " &8· yours", FxSeason.note(d), "&8It plays again when its season starts."), null);
 			} else {
 				List<String> lore = new ArrayList<>();
 				lore.add("&7" + d.category + " &8· locked");
+				if (FxSeason.note(d) != null) lore.add(FxSeason.note(d));
 				lore.add("");
 				if (d.unlock != null && !d.unlock.isEmpty()) {
 					lore.add("&fHow to unlock:");
@@ -164,11 +174,20 @@ public final class FxPlayerMenu implements CommandExecutor {
 	}
 
 	static void pickFx(Player p, String event, Consumer<FxDef> chosen, Runnable back) {
+		pickFx(p, event, chosen, back, 0);
+	}
+
+	static void pickFx(Player p, String event, Consumer<FxDef> chosen, Runnable back, int page) {
 		List<FxDef> mine = FxGrants.owned(p);
+		if (event.equals(FxEvents.EVENTS.get("TRAIL_WALK")) || event.equals(FxEvents.EVENTS.get("TRAIL_GLIDE"))) {
+			mine.removeIf(d -> d.type != FxDef.Type.RECIPE); // trails need a step-built effect
+		}
+		int per = 45, pages = Math.max(1, (mine.size() + per - 1) / per), pg = Math.max(0, Math.min(page, pages - 1));
 		Gui g = new Gui(6, "&8" + event + ": pick an effect");
+		if (pg > 0) g.set(48, Gui.item("ARROW", "&7« Previous page"), (pl, t) -> pickFx(pl, event, chosen, back, pg - 1));
+		if (pg < pages - 1) g.set(50, Gui.item("ARROW", "&7Next page »"), (pl, t) -> pickFx(pl, event, chosen, back, pg + 1));
 		int slot = 0;
-		for (FxDef d : mine) {
-			if (slot >= 45) break;
+		for (FxDef d : mine.subList(pg * per, Math.min(mine.size(), pg * per + per))) {
 			g.set(slot++, Gui.item(d.icon, "&b" + d.display, "&7" + d.category, "", "&eClick to choose"), (pl, t) -> chosen.accept(d));
 		}
 		if (mine.isEmpty()) g.set(22, Gui.item("BARRIER", "&7You don't have any effects yet"), null);
