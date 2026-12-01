@@ -342,8 +342,9 @@ public class RunicMessaging {
 					// No valid messages were found (they're all disabled?)
 					// Abort!
 					cancelRepeatingTask();
-					Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-							"sc All announcements are disabled; halting scheduled task.");
+					// this task runs off the main thread; commands must be dispatched on it (2026-12-01 fix)
+					Bukkit.getScheduler().runTask(RunicUniverse.getInstance(), () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+							"sc All announcements are disabled; halting scheduled task."));
 					return;
 				}
 
