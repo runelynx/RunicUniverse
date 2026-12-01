@@ -112,7 +112,9 @@ public final class FxEngine {
 	static final int MAX_PER_TICK = 900;
 
 	private static boolean spend(World w, int n) {
-		long now = w.getFullTime();
+		// The server's own tick counter. (World time stands still in worlds with doDaylightCycle off, e.g. Hub's lobby,
+		// which once made the budget never reset: after 900 particles every effect stopped drawing. Fixed 2026-12-01.)
+		long now = Bukkit.getCurrentTick();
 		if (now != budgetTick) {
 			budgetTick = now;
 			tickBudget = 0;
