@@ -250,11 +250,18 @@ public class RunicUniverse extends JavaPlugin implements PluginMessageListener, 
 	}
 
 	@EventHandler(priority = EventPriority.HIGHEST)
-	public void onPlayerChat(AsyncPlayerChatEvent event) throws IOException {
-
-		// CENSOR!
+	public void onPlayerChat(AsyncPlayerChatEvent event) {
+		// CENSOR! (forwarding to the other servers happens later, in onPlayerChatForward)
 		ChatCensor.cleansePlayerChat(event);
+	}
 
+	/**
+	 * Sub-server chat bridge (spec #4, 2026-12-03): runs after every other plugin (MONITOR) and skips lines another
+	 * plugin cancelled (prompts, CMI editors, mcMMO party chat, mutes), so those no longer leak to the other servers.
+	 * The line is built the way the server shows it locally, so a raw "%1$s" can't reach the other servers.
+	 */
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onPlayerChatForward(AsyncPlayerChatEvent event) throws IOException {
 		ByteArrayDataOutput out = ByteStreams.newDataOutput();
 		out.writeUTF("Forward"); // So BungeeCord knows to forward it
 		out.writeUTF("ONLINE");
@@ -263,13 +270,15 @@ public class RunicUniverse extends JavaPlugin implements PluginMessageListener, 
 		ByteArrayOutputStream msgbytes = new ByteArrayOutputStream();
 		DataOutputStream msgout = new DataOutputStream(msgbytes);
 
-		String workaround;
+		String line;
+		try {
+			line = String.format(event.getFormat(), event.getPlayer().getDisplayName(), event.getMessage());
+		} catch (java.util.IllegalFormatException e) {
+			// e.g. a '%' inside a title or nickname: fall back to the old way of building the line
+			line = event.getFormat().replace("%2$s", "") + event.getMessage();
+		}
 
-		workaround = event.getFormat().replace("%2$s", "");
-
-		msgout.writeUTF(workaround + event.getMessage()); // You can do anything
-															// you want with
-															// msgout
+		msgout.writeUTF(line);
 		msgout.writeShort(123);
 
 		out.writeShort(msgbytes.toByteArray().length);
